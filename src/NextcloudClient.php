@@ -37,6 +37,7 @@ use function rawurlencode;
 use function rtrim;
 use function simplexml_load_string;
 use function sprintf;
+use function str_contains;
 use function str_pad;
 use function str_starts_with;
 use function substr;
@@ -137,6 +138,8 @@ class NextcloudClient
      */
     public function ensureRemoteDirectory(string $folder): void
     {
+        static::assertSafePath($folder);
+
         $folder = trim($folder, '/');
 
         if ($folder === '') {
@@ -167,6 +170,8 @@ class NextcloudClient
      */
     public function shareLink(string $folder): string
     {
+        static::assertSafePath($folder);
+
         $path = '/'.trim($folder, '/');
 
         $existing = $this->request('GET', $this->ocsSharesUrl(), [
@@ -235,6 +240,8 @@ class NextcloudClient
             throw new NextcloudException("Local file not found: {$localPath}");
         }
 
+        static::assertSafePath($remoteFolder);
+
         $size = (int) filesize($localPath);
         $remotePath = trim(sprintf('%s/%s', trim($remoteFolder, '/'), basename($localPath)), '/');
         $checksum = (string) hash_file('sha1', $localPath);
@@ -281,9 +288,13 @@ class NextcloudClient
 
     /**
      * rawurlencode() every path segment individually so the slashes survive.
+     *
+     * @throws NextcloudException for a path with a `.` or `..` segment or a NUL byte
      */
     public static function encodePath(string $path): string
     {
+        static::assertSafePath($path);
+
         $path = trim($path, '/');
 
         if ($path === '') {
@@ -291,6 +302,25 @@ class NextcloudClient
         }
 
         return implode('/', array_map(rawurlencode(...), explode('/', $path)));
+    }
+
+    /**
+     * Refuse paths that could leave the folder they name: rawurlencode() keeps `.` and `..`
+     * as they are, so `Uploads/../../Documents` would reach (or publicly share) another folder.
+     *
+     * @throws NextcloudException
+     */
+    private static function assertSafePath(string $path): void
+    {
+        if (str_contains($path, "\0")) {
+            throw new NextcloudException('Remote paths must not contain a NUL byte.');
+        }
+
+        foreach (explode('/', $path) as $segment) {
+            if ($segment === '.' || $segment === '..') {
+                throw new NextcloudException(sprintf("Remote path '%s' must not contain '.' or '..' segments.", $path));
+            }
+        }
     }
 
     private function simpleUpload(string $localPath, string $remotePath, string $checksum): void

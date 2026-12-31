@@ -233,3 +233,31 @@ it('throws when the share is created but no url is returned', function () {
 
     expect(fn () => $client->shareLink('Backups'))->toThrow(NextcloudException::class, 'no URL was returned');
 });
+
+it('refuses dot segments and NUL bytes when encoding a path', function (string $path) {
+    expect(fn () => NextcloudClient::encodePath($path))->toThrow(NextcloudException::class);
+})->with([
+    'parent in the middle' => ['Uploads/../../Documents'],
+    'parent only' => ['..'],
+    'leading parent' => ['/../Documents'],
+    'trailing parent' => ['Uploads/..'],
+    'current folder' => ['Uploads/./x'],
+    'NUL byte' => ["Uploads/a\0b"],
+]);
+
+it('keeps names that only contain dots next to other characters', function () {
+    expect(NextcloudClient::encodePath('Uploads/..hidden/file..txt/.config/...'))
+        ->toBe('Uploads/..hidden/file..txt/.config/...');
+});
+
+it('makes no request for a folder with dot segments', function (Closure $call) {
+    $history = [];
+    $client = fakeNextcloudClient([], $history);
+
+    expect(fn () => $call($client))->toThrow(NextcloudException::class, "'.' or '..'");
+    expect($history)->toBeEmpty();
+})->with([
+    'ensureRemoteDirectory' => [fn (NextcloudClient $client) => $client->ensureRemoteDirectory('Uploads/../../Documents')],
+    'shareLink' => [fn (NextcloudClient $client) => $client->shareLink('Uploads/../../Documents')],
+    'upload' => [fn (NextcloudClient $client) => $client->upload(__FILE__, 'Uploads/../../Documents')],
+]);

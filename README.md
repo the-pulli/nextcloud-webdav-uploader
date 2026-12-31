@@ -80,6 +80,8 @@ Rerunning the same command only re-uploads files whose content actually changed 
 | `--share-dir`          | Create (or reuse) a public link share for the target folder and print it                      |
 | `--share-file`         | Create (or reuse) a public link share for the uploaded file and print it (exactly one file only) |
 
+Folder names with a `.` or `..` segment (`Uploads/../Documents`) or a NUL byte are refused with a `NextcloudException` before any request is made; this holds for `upload()`, `ensureRemoteDirectory()`, `shareLink()` and `encodePath()` of `NextcloudClient` too.
+
 ## Testing
 
 ```bash
